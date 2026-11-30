@@ -71,12 +71,24 @@ function NativeContent({ html }: { html: string }) {
     <style>${CONTENT_CSS}</style></head><body>${html}
     <script>
       function updateHeight() {
-        window.ReactNativeWebView.postMessage(Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-      }
-      window.addEventListener('load', updateHeight);
-      window.addEventListener('resize', updateHeight);
-      new MutationObserver(updateHeight).observe(document.body, { childList: true, subtree: true, attributes: true });
-      updateHeight();
+      // Must be a STRING: on Android the bridge is postMessage(String) and a number
+      // arrives unreadable, which left the article stuck at 200pt (text cut off).
+      var h = Math.ceil(Math.max(
+        document.body.scrollHeight,
+        document.documentElement.scrollHeight,
+        document.body.getBoundingClientRect().height
+      ));
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(String(h));
+    }
+    window.addEventListener('load', updateHeight);
+    window.addEventListener('resize', updateHeight);
+    new MutationObserver(updateHeight).observe(document.body, { childList: true, subtree: true, attributes: true });
+    // Fonts and images change the height after the first measure without touching the DOM.
+    if (window.ResizeObserver) new ResizeObserver(updateHeight).observe(document.body);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(updateHeight);
+    Array.prototype.forEach.call(document.images, function (img) { img.addEventListener('load', updateHeight); });
+    [300, 1000, 2500].forEach(function (ms) { setTimeout(updateHeight, ms); });
+    updateHeight();
     </script>
     </body></html>`;
     return (
