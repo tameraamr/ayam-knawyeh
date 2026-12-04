@@ -30,6 +30,12 @@ if (!I18nManager.isRTL) {
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// When the app is opened straight on a news item (shared link, notification), keep the
+// home tabs underneath it, so the back button leads home instead of having nowhere to go.
+export const unstable_settings = {
+  initialRouteName: '(tabs)',
+};
+
 
 // ─── Open the right screen when the user taps a push notification ─────────────
 // The backend sends { articleId } for news and { adId } for ads (see backend/src/routes).

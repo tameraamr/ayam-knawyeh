@@ -161,6 +161,9 @@ export default function AdDetailScreen() {
         })();
     }, [id]);
 
+    // Opened from a link with nothing behind it → go to the home page instead.
+    const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
     const handleReport = () => {
         if (ad) reportContent('ad', ad._id);
     };
@@ -178,7 +181,7 @@ export default function AdDetailScreen() {
             <View style={[styles.screen, styles.centered]}>
                 <Ionicons name="alert-circle-outline" size={48} color={C.textMuted} />
                 <Text style={styles.errorText}>الإعلان غير موجود</Text>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+                <TouchableOpacity onPress={goBack} style={styles.backBtn}>
                     <Text style={styles.backBtnText}>عودة</Text>
                 </TouchableOpacity>
             </View>
@@ -191,7 +194,7 @@ export default function AdDetailScreen() {
         <View style={styles.screen}>
             {/* Floating back button */}
             <View style={styles.floatingBack}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.floatingBackBtn}>
+                <TouchableOpacity onPress={goBack} style={styles.floatingBackBtn}>
                     <Ionicons name="chevron-forward" size={22} color="#fff" />
                 </TouchableOpacity>
             </View>
