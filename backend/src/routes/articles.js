@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const Article = require('../models/Article');
 const ArticleView = require('../models/ArticleView');
 const authMiddleware = require('../middleware/auth');
+const { mediaOf, deleteUnusedMedia } = require('../services/mediaCleanup');
 const { sendPushNotifications } = require('../services/expoPush');
 const { getActiveTokens } = require('../services/subscribers');
 
@@ -131,6 +132,7 @@ router.post('/', authMiddleware, async (req, res) => {
 // PUT /api/articles/:id — update (admin)
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
+    const before = await Article.findById(req.params.id).select('imageUrl videoUrl content');
     const article = await Article.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
@@ -138,6 +140,9 @@ router.put('/:id', authMiddleware, async (req, res) => {
     );
     if (!article) return res.status(404).json({ error: 'الخبر غير موجود' });
     res.json({ article });
+    // Photos/videos the edit replaced or removed → delete them from Cloudinary if unused.
+    const kept = new Set(mediaOf(article));
+    deleteUnusedMedia(mediaOf(before).filter((u) => !kept.has(u)));
   } catch (err) {
     res.status(500).json({ error: 'خطأ في تحديث الخبر' });
   }
@@ -150,6 +155,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     if (!article) return res.status(404).json({ error: 'الخبر غير موجود' });
     await ArticleView.deleteMany({ article: article._id });
     res.json({ message: 'تم حذف الخبر بنجاح' });
+    deleteUnusedMedia(mediaOf(article)); // its photos/videos, if no other item uses them
   } catch (err) {
     res.status(500).json({ error: 'خطأ في حذف الخبر' });
   }

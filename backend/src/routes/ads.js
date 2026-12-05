@@ -1,6 +1,7 @@
 const express = require('express');
 const Ad = require('../models/Ad');
 const authMiddleware = require('../middleware/auth');
+const { mediaOf, deleteUnusedMedia } = require('../services/mediaCleanup');
 const { sendPushNotifications } = require('../services/expoPush');
 const PushToken = require('../models/PushToken');
 
@@ -61,9 +62,13 @@ router.post('/', authMiddleware, async (req, res) => {
 // PUT /api/ads/:id — update (admin)
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
+    const before = await Ad.findById(req.params.id).select('imageUrl videoUrl content');
     const ad = await Ad.findByIdAndUpdate(req.params.id, { $set: req.body }, { new: true });
     if (!ad) return res.status(404).json({ error: 'الإعلان غير موجود' });
     res.json({ ad });
+    // Photos/videos the edit replaced or removed → delete them from Cloudinary if unused.
+    const kept = new Set(mediaOf(ad));
+    deleteUnusedMedia(mediaOf(before).filter((u) => !kept.has(u)));
   } catch (err) {
     res.status(500).json({ error: 'خطأ في تحديث الإعلان' });
   }
@@ -75,6 +80,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     const ad = await Ad.findByIdAndDelete(req.params.id);
     if (!ad) return res.status(404).json({ error: 'الإعلان غير موجود' });
     res.json({ message: 'تم حذف الإعلان بنجاح' });
+    deleteUnusedMedia(mediaOf(ad)); // its photos/videos, if no other item uses them
   } catch (err) {
     res.status(500).json({ error: 'خطأ في حذف الإعلان' });
   }

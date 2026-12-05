@@ -7,7 +7,7 @@
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "dev:install": "npm install && npm run dev",
-    "test": "node test/integration.test.js"
+    "test": "node test/integration.test.js && node test/mediaCleanup.test.js"
   },
   "keywords": [
     "news",
