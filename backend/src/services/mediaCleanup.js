@@ -5,8 +5,10 @@
 const { v2: cloudinary } = require('cloudinary');
 const Article = require('../models/Article');
 const Ad = require('../models/Ad');
+const storage = require('./storage');
 
 const APP_FOLDERS = ['ayam_knawyeh_images/', 'ayam_knawyeh_videos/'];
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const CLOUDINARY_URL_RE = /https:\/\/res\.cloudinary\.com\/[^"'\s)<>]+/g;
 
 /** https://res.cloudinary.com/<cloud>/<image|video>/upload/[transforms/]v123/<public_id>.<ext> */
@@ -19,16 +21,21 @@ function parseCloudinaryUrl(url) {
   return { resourceType, publicId };
 }
 
-/** Every Cloudinary file an article/ad uses: cover image, video, images inside the HTML. */
+/** Every media file an article/ad uses (Cloudinary or R2): cover, video, images inside the HTML. */
 function mediaOf(doc) {
   const urls = new Set();
   if (doc?.imageUrl) urls.add(doc.imageUrl);
   if (doc?.videoUrl) urls.add(doc.videoUrl);
-  for (const u of String(doc?.content || '').match(CLOUDINARY_URL_RE) || []) urls.add(u);
+  const html = String(doc?.content || '');
+  for (const u of html.match(CLOUDINARY_URL_RE) || []) urls.add(u);
+  const base = String(process.env.MEDIA_PUBLIC_URL || '').replace(/\/+$/, '');
+  if (base) {
+    const r2Re = new RegExp(escapeRe(base) + '/[^"\'\\s)<>]+', 'g');
+    for (const u of html.match(r2Re) || []) urls.add(u);
+  }
   return [...urls];
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function stillUsed(publicId) {
   const re = new RegExp(escapeRe(publicId));
@@ -39,8 +46,21 @@ async function stillUsed(publicId) {
 
 /** Deletes the given files if unused. Call AFTER the article/ad change is saved. */
 async function deleteUnusedMedia(urls) {
-  if (!process.env.CLOUDINARY_URL) return; // not configured (local/tests)
   for (const url of urls) {
+    // Files on Cloudflare R2
+    if (storage.isR2Url(url)) {
+      try {
+        const id = url.split('/').pop().replace(/\.[a-z0-9]+$/i, '');
+        if (await stillUsed(id)) continue;
+        const n = await storage.deleteByUrl(url);
+        if (n) console.log(`🗑️  R2: deleted ${url} (+variants)`);
+      } catch (err) {
+        console.error('R2 cleanup failed for', url, err.message);
+      }
+      continue;
+    }
+    // Files on Cloudinary
+    if (!process.env.CLOUDINARY_URL) continue; // not configured (local/tests)
     const parsed = parseCloudinaryUrl(url);
     if (!parsed) continue;
     try {
