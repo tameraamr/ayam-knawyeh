@@ -131,7 +131,8 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`إعلان: ${ad.title}`}
-        onPress={() => router.push(`/ad/${ad._id}` as any)}
+        // With a video, ?play=1 starts it right away on the ad page (the ▶ promise).
+        onPress={() => router.push((ad.videoUrl ? `/ad/${ad._id}?play=1` : `/ad/${ad._id}`) as any)}
         style={({ pressed }) => [styles.mediaCard, pressed && styles.cardPressed]}
       >
         {/* A still frame instead of autoplaying the video: the video file is 30–80 MB and
@@ -147,7 +148,17 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
           <Ionicons name="megaphone" size={11} color={AD_LABEL_INK} />
           <Text style={[type.label, { color: AD_LABEL_INK }]}>إعلان</Text>
         </View>
-        {ad.videoUrl ? <VideoBadge /> : null}
+        {ad.videoUrl ? (
+          <>
+            <VideoBadge />
+            {/* Big ▶ in the middle: the video plays on tap, never on its own here */}
+            <View style={styles.playOverlay} pointerEvents="none">
+              <View style={styles.playButton}>
+                <Ionicons name="play" size={30} color={colors.white} style={{ marginEnd: 4 }} /* optical centre: nudge right (end = left in RTL) */ />
+              </View>
+            </View>
+          </>
+        ) : null}
         {ad.title ? (
           <LinearGradient colors={['transparent', colors.overlay]} style={styles.scrim}>
             <Text style={styles.onPhotoTitle} numberOfLines={2}>{ad.title}</Text>
@@ -566,6 +577,14 @@ const styles = StyleSheet.create({
   alignRight: { alignSelf: 'flex-end' },
   rowFromRight: { flexDirection: 'row-reverse', alignSelf: 'flex-end' },
   videoBadgeLeft: { start: undefined, end: undefined, left: spacing.sm, right: undefined },
+
+  // ▶ on the home ad
+  playOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  playButton: {
+    width: 64, height: 64, borderRadius: 32,
+    backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center', justifyContent: 'center',
+  },
 
   // Carousel dots
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: spacing.ms },

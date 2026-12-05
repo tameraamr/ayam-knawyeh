@@ -6,11 +6,12 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useState, useRef } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { api, Ad } from '@/lib/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, fonts } from '@/theme';
+import { colors, fonts, spacing } from '@/theme';
 import { reportContent } from '@/lib/report';
+import { Footer } from '@/components/Footer';
 import { cdnImage, IMAGE_WIDTH, optimizeHtmlImages } from '@/lib/media';
 
 function FadeDown({ children, delay = 0, style }: { children: React.ReactNode; delay?: number; style?: any }) {
@@ -117,18 +118,19 @@ function RichContent({ html }: { html: string }) {
 }
 
 // ── Video player ─────────────────────────────────────────────────────────────────
-function VideoPlayer({ uri }: { uri: string }) {
+function VideoPlayer({ uri, autoPlay = false }: { uri: string; autoPlay?: boolean }) {
     if (IS_WEB) {
         return (
             // @ts-ignore
             <video src={uri} controls style={{ width: '100%', maxHeight: 320, borderRadius: 16, backgroundColor: '#000', display: 'block' }} />
         );
     }
-    return <NativeVideoPlayer uri={uri} />;
+    return <NativeVideoPlayer uri={uri} autoPlay={autoPlay} />;
 }
 
-function NativeVideoPlayer({ uri }: { uri: string }) {
-    const player = useVideoPlayer(uri);
+// Plays on tap; starts by itself when the user came from the ▶ button on the home ad.
+function NativeVideoPlayer({ uri, autoPlay }: { uri: string; autoPlay: boolean }) {
+    const player = useVideoPlayer(uri, (p) => { if (autoPlay) p.play(); });
     const { width: W, height: H } = useWindowDimensions(); // live size (rotation on tablets)
     return (
         <VideoView
@@ -143,7 +145,7 @@ function NativeVideoPlayer({ uri }: { uri: string }) {
 
 // ── Main screen ─────────────────────────────────────────────────────────────────
 export default function AdDetailScreen() {
-    const { id } = useLocalSearchParams<{ id: string }>();
+    const { id, play } = useLocalSearchParams<{ id: string; play?: string }>();
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
     const navigation = useNavigation();
@@ -152,7 +154,8 @@ export default function AdDetailScreen() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        navigation.setOptions({ headerShown: false });
+        // Same crimson header with "رجوع" as the article page.
+        navigation.setOptions({ title: '', headerBackTitle: 'رجوع' });
         (async () => {
             try {
                 const { ads } = await api.getAds();
@@ -193,19 +196,11 @@ export default function AdDetailScreen() {
 
     return (
         <View style={styles.screen}>
-            {/* Floating back button */}
-            <View style={styles.floatingBack}>
-                <TouchableOpacity onPress={goBack} style={styles.floatingBackBtn}>
-                    <Ionicons name="chevron-forward" size={22} color="#fff" />
-                </TouchableOpacity>
-            </View>
-
             <ScrollView 
                 style={{ flex: 1 }} 
                 contentContainerStyle={{ 
                     flexGrow: 1, 
-                    paddingBottom: 40 + insets.bottom, // Android draws under the navigation bar
-                    paddingTop: insets.top + 12
+                    paddingBottom: insets.bottom, // Android draws under the navigation bar
                 }} 
                 showsVerticalScrollIndicator={false} 
                 nestedScrollEnabled={true}
@@ -214,7 +209,7 @@ export default function AdDetailScreen() {
                 {/* ① Hero media */}
                 {ad.videoUrl ? (
                     <View>
-                        <VideoPlayer uri={ad.videoUrl} />
+                        <VideoPlayer uri={ad.videoUrl} autoPlay={play === '1'} />
                     </View>
                 ) : ad.imageUrl ? (
                     <View style={styles.heroWrap}>
@@ -273,33 +268,10 @@ export default function AdDetailScreen() {
                     </FadeDown>
                 ) : null}
 
-                {/* ⑤ Footer */}
-                <View style={styles.footer}>
-                    <LinearGradient colors={['transparent', C.gold + '30', 'transparent']}
-                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 1, marginBottom: 14 }} />
-                    <View style={styles.footerSocial}>
-                        {[
-                            { icon: 'facebook-f', label: 'Facebook', url: 'https://facebook.com/kanna.days', appUrl: 'fb://facewebmodal/f?href=https://facebook.com/kanna.days' },
-                            { icon: 'instagram', label: 'Instagram', url: 'https://instagram.com/ayam.knawyeh', appUrl: 'instagram://user?username=ayam.knawyeh' },
-                            { icon: 'tiktok', label: 'TikTok', url: 'https://tiktok.com/@ayamknaweyh', appUrl: 'tiktok://@ayamknaweyh' },
-                        ].map(s => (
-                            <TouchableOpacity key={s.label} style={styles.footerBtn} onPress={async () => {
-                                try {
-                                    const supported = await Linking.canOpenURL(s.appUrl);
-                                    if (supported) await Linking.openURL(s.appUrl);
-                                    else await Linking.openURL(s.url);
-                                } catch (e) {
-                                    Linking.openURL(s.url);
-                                }
-                            }}>
-                                <FontAwesome5 name={s.icon as any} size={13} color={C.gold} />
-                                <Text style={styles.footerLabel}>{s.label}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </View>
+                {/* ⑤ Same footer as home and articles: WhatsApp, socials, credits */}
+                <View style={styles.bottom}>
+                    <Footer />
                 </View>
-
-                <View style={{ height: 48 }} />
             </ScrollView>
         </View>
     );
@@ -315,12 +287,7 @@ const styles = StyleSheet.create({
     heroImage: { width: '100%' }, // height set inline from the window size
     heroOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '55%' },
 
-    floatingBack: { position: 'absolute', top: IS_WEB ? 14 : 50, start: 16, zIndex: 50 }, // start = right in RTL
-    floatingBackBtn: {
-        width: 40, height: 40, borderRadius: 20,
-        backgroundColor: 'rgba(0,0,0,0.4)',
-        alignItems: 'center', justifyContent: 'center',
-    },
+    bottom: { backgroundColor: colors.page, paddingTop: spacing.sm, paddingBottom: spacing.xl, marginTop: spacing.xl },
 
     header: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4, gap: 12 },
     adBadge: {
@@ -348,14 +315,4 @@ const styles = StyleSheet.create({
 
     backBtn: { backgroundColor: C.red, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 24 },
     backBtnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-
-    footer: { marginTop: 32, paddingHorizontal: 20 },
-    footerSocial: { flexDirection: 'row', justifyContent: 'center', gap: 16, marginBottom: 12 },
-    footerBtn: {
-        alignItems: 'center', gap: 5,
-        paddingVertical: 10, paddingHorizontal: 16,
-        borderRadius: 14, backgroundColor: C.card,
-        borderWidth: 1, borderColor: C.gold + '30',
-    },
-    footerLabel: { color: C.textSecondary, fontSize: 11, fontFamily: fonts.semibold },
 });
