@@ -40,7 +40,9 @@ const cloudinaryVideo = multer({
     params: { folder: 'ayam_knawyeh_videos', resource_type: 'video', allowed_formats: ['mp4', 'webm', 'ogg', 'mov', 'avi'] },
   }),
   limits: { fileSize: MAX_VIDEO_BYTES },
-});
+  // The admin may also send a `poster` frame (used only with R2): skip it here.
+  fileFilter: (req, file, cb) => cb(null, file.fieldname === 'video'),
+}).fields([{ name: 'video', maxCount: 1 }, { name: 'poster', maxCount: 1 }]);
 
 // ─── R2 ───────────────────────────────────────────────────────────────────────
 // Images in memory (max 10 MB) for resizing; videos to a temp file, then streamed.
@@ -86,10 +88,11 @@ router.post('/', authMiddleware, (req, res, next) => {
 // `poster`: a still frame taken in the browser, shown instead of autoplaying.
 router.post('/video', authMiddleware, (req, res, next) => {
   if (!useR2()) {
-    return cloudinaryVideo.single('video')(req, res, (err) => {
+    return cloudinaryVideo(req, res, (err) => {
       if (err) return next(err);
-      if (!req.file) return res.status(400).json({ error: 'لم يتم اختيار ملف فيديو' });
-      res.json({ videoUrl: req.file.path, filename: req.file.filename, type: 'video' });
+      const file = req.files?.video?.[0];
+      if (!file) return res.status(400).json({ error: 'لم يتم اختيار ملف فيديو' });
+      res.json({ videoUrl: file.path, filename: file.filename, type: 'video' });
     });
   }
   r2Video(req, res, async (err) => {
