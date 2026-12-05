@@ -8,6 +8,8 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEvent, useEventListener } from 'expo';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, Article, Ad } from '@/lib/api';
@@ -122,22 +124,47 @@ function VideoBadge({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 // ─── ① Pinned ad: always first on the page ────────────────────────────────────
+// The ad video plays once by itself, muted, then stops (no loop). The still frame is
+// shown until the video is ready, and again with the ▶ when it ends. Decided with the
+// owner: the bandwidth is free on Cloudflare R2 (Cloudinary charged per GB).
+function AdAutoplayVideo({ uri, poster, height, onEnd }: {
+  uri: string; poster?: string; height: number; onEnd: () => void;
+}) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = false;
+    p.muted = true;
+    p.play();
+  });
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
+  useEventListener(player, 'playToEnd', onEnd);
+  return (
+    <View style={{ height }}>
+      {poster ? <Image source={{ uri: poster }} style={[styles.media, { height }]} resizeMode="cover" /> : null}
+      {status === 'readyToPlay' ? (
+        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />
+      ) : null}
+    </View>
+  );
+}
+
 function PinnedAdCard({ ad }: { ad: Ad }) {
   const router = useRouter();
   const mediaHeight = useMediaHeight();
+  const [videoEnded, setVideoEnded] = useState(false);
   const adCover = (ad.videoUrl && videoPoster(ad.videoUrl)) || cdnImage(ad.imageUrl, IMAGE_WIDTH.card);
+  const playsHere = !!ad.videoUrl && !IS_WEB && !videoEnded;
   return (
     <View style={[styles.block, styles.padded]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`إعلان: ${ad.title}`}
-        // With a video, ?play=1 starts it right away on the ad page (the ▶ promise).
+        // With a video, ?play=1 starts it right away (with sound) on the ad page.
         onPress={() => router.push((ad.videoUrl ? `/ad/${ad._id}?play=1` : `/ad/${ad._id}`) as any)}
         style={({ pressed }) => [styles.mediaCard, pressed && styles.cardPressed]}
       >
-        {/* A still frame instead of autoplaying the video: the video file is 30–80 MB and
-            was downloaded on every home visit. The video plays on the ad page, on tap. */}
-        {adCover ? (
+        {playsHere ? (
+          <AdAutoplayVideo uri={ad.videoUrl!} poster={adCover} height={mediaHeight} onEnd={() => setVideoEnded(true)} />
+        ) : adCover ? (
           <Image source={{ uri: adCover }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
         ) : (
           <View style={[styles.media, styles.mediaEmpty, { height: mediaHeight }]}>
@@ -148,19 +175,17 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
           <Ionicons name="megaphone" size={11} color={AD_LABEL_INK} />
           <Text style={[type.label, { color: AD_LABEL_INK }]}>إعلان</Text>
         </View>
-        {ad.videoUrl ? (
-          <>
-            <VideoBadge />
-            {/* Big ▶ in the middle: the video plays on tap, never on its own here */}
-            <View style={styles.playOverlay} pointerEvents="none">
-              <View style={styles.playButton}>
-                <Ionicons name="play" size={30} color={colors.white} style={{ marginEnd: 4 }} /* optical centre: nudge right (end = left in RTL) */ />
-              </View>
+        {ad.videoUrl ? <VideoBadge /> : null}
+        {ad.videoUrl && !playsHere ? (
+          // ▶ once the video has ended (or where it can't autoplay): tap to watch with sound
+          <View style={styles.playOverlay} pointerEvents="none">
+            <View style={styles.playButton}>
+              <Ionicons name="play" size={30} color={colors.white} style={{ marginEnd: 4 }} /* optical centre: nudge right (end = left in RTL) */ />
             </View>
-          </>
+          </View>
         ) : null}
         {ad.title ? (
-          <LinearGradient colors={['transparent', colors.overlay]} style={styles.scrim}>
+          <LinearGradient colors={['transparent', colors.overlay]} style={styles.scrim} pointerEvents="none">
             <Text style={styles.onPhotoTitle} numberOfLines={2}>{ad.title}</Text>
             {ad.description ? <Text style={styles.onPhotoSub} numberOfLines={1}>{ad.description}</Text> : null}
           </LinearGradient>
