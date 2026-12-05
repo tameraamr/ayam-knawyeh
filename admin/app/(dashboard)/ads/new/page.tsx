@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth-context';
 import { apiClient } from '@/lib/api';
 import dynamic from 'next/dynamic';
 import toast from 'react-hot-toast';
+import { captureVideoPoster } from '@/lib/videoPoster';
 import { ArrowRight, Upload, X, Film } from 'lucide-react';
 import Link from 'next/link';
 
@@ -106,6 +107,8 @@ export default function NewAdPage() {
                 setUploadingVid(true);
                 try {
                   const fd = new FormData(); fd.append('video', file);
+                  const poster = await captureVideoPoster(file); // still frame shown in the app instead of autoplay
+                  if (poster) fd.append('poster', poster, 'poster.jpg');
                   const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/upload/video`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
                   const data = await res.json();
                   if (data.videoUrl) { set('videoUrl', data.videoUrl); toast.success('تم رفع الفيديو'); }
