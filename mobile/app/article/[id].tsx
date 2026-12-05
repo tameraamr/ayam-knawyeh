@@ -12,6 +12,7 @@ import { formatFullDate } from '@/lib/date';
 import { Ionicons } from '@expo/vector-icons';
 import { CategoryChip } from '@/components/CategoryChip';
 import { reportContent } from '@/lib/report';
+import { cdnImage, IMAGE_WIDTH, optimizeHtmlImages } from '@/lib/media';
 import { Footer } from '@/components/Footer';
 import { registerArticleReadAndMaybeAskReview } from '@/lib/reviewPrompt';
 import { DEFAULT_SCALE_INDEX, TEXT_SCALES, getTextScaleIndex, saveTextScaleIndex } from '@/lib/textSize';
@@ -250,7 +251,7 @@ export default function ArticleScreen() {
           <VideoPlayer uri={article.videoUrl} />
         </View>
       ) : article.imageUrl ? (
-        <Image source={{ uri: article.imageUrl }} style={styles.cover} resizeMode="cover" />
+        <Image source={{ uri: cdnImage(article.imageUrl, IMAGE_WIDTH.card) }} style={styles.cover} resizeMode="cover" />
       ) : null}
 
       <View style={styles.body}>
@@ -279,7 +280,7 @@ export default function ArticleScreen() {
         <View style={styles.divider} />
 
         {/* Rich Content */}
-        <ArticleContent html={article.content} scale={scale} />
+        <ArticleContent html={optimizeHtmlImages(article.content || '')} scale={scale} />
 
         {/* Tags */}
         {article.tags.length > 0 && (

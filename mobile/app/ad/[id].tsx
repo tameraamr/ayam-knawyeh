@@ -11,6 +11,7 @@ import { api, Ad } from '@/lib/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts } from '@/theme';
 import { reportContent } from '@/lib/report';
+import { cdnImage, IMAGE_WIDTH, optimizeHtmlImages } from '@/lib/media';
 
 function FadeDown({ children, delay = 0, style }: { children: React.ReactNode; delay?: number; style?: any }) {
     const anim = useRef(new Animated.Value(0)).current;
@@ -217,7 +218,7 @@ export default function AdDetailScreen() {
                     </View>
                 ) : ad.imageUrl ? (
                     <View style={styles.heroWrap}>
-                        <Image source={{ uri: ad.imageUrl }} style={[styles.heroImage, { height: IS_WEB ? 280 : Math.round(windowHeight * 0.4) }]} resizeMode="cover" />
+                        <Image source={{ uri: cdnImage(ad.imageUrl, IMAGE_WIDTH.card) }} style={[styles.heroImage, { height: IS_WEB ? 280 : Math.round(windowHeight * 0.4) }]} resizeMode="cover" />
                     </View>
                 ) : null}
 
@@ -252,7 +253,7 @@ export default function AdDetailScreen() {
                 {/* ③ Rich content body — text, images, embedded videos */}
                 {hasContent && (
                     <FadeDown delay={150} style={styles.contentWrap}>
-                        <RichContent html={ad.content!} />
+                        <RichContent html={optimizeHtmlImages(ad.content!)} />
                     </FadeDown>
                 )}
 

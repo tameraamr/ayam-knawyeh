@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { Article } from '@/lib/api';
 import { formatRelativeDate } from '@/lib/date';
+import { cdnImage, IMAGE_WIDTH } from '@/lib/media';
 import { colors, radius, spacing, type } from '@/theme';
 import { CategoryChip } from './CategoryChip';
 
@@ -40,7 +41,7 @@ export function ArticleRow({ article, first = false }: { article: Article; first
       </View>
 
       {article.imageUrl ? (
-        <Image source={{ uri: article.imageUrl }} style={styles.thumb} resizeMode="cover" />
+        <Image source={{ uri: cdnImage(article.imageUrl, IMAGE_WIDTH.thumb) }} style={styles.thumb} resizeMode="cover" />
       ) : (
         <View style={[styles.thumb, styles.thumbEmpty]}>
           <Ionicons name="newspaper-outline" size={24} color={colors.faint} />

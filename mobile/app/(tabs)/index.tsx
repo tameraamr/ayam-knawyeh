@@ -8,7 +8,6 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, Article, Ad } from '@/lib/api';
@@ -23,6 +22,7 @@ import { setThemePreference } from '@/lib/themePreference';
 import { ArticleRow } from '@/components/ArticleRow';
 import { CategoryChip } from '@/components/CategoryChip';
 import { Footer } from '@/components/Footer';
+import { cdnImage, IMAGE_WIDTH, videoPoster } from '@/lib/media';
 
 
 const IS_WEB = Platform.OS === 'web';
@@ -112,26 +112,6 @@ function SectionTitle({ title }: { title: string }) {
   );
 }
 
-// ─── Muted looping video (ads and carousel items with a video) ────────────────
-function VideoPreview({ uri, height }: { uri: string; height: number }) {
-  if (IS_WEB) {
-    return (
-      // @ts-ignore — plain <video> on web
-      <video src={uri} autoPlay loop muted playsInline style={{ width: '100%', height, objectFit: 'cover', display: 'block' }} />
-    );
-  }
-  return <NativeVideoPreview uri={uri} height={height} />;
-}
-
-function NativeVideoPreview({ uri, height }: { uri: string; height: number }) {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = true;
-    p.muted = true;
-    p.play();
-  });
-  return <VideoView player={player} style={{ width: '100%', height }} contentFit="cover" nativeControls={false} />;
-}
-
 function VideoBadge({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[styles.videoBadge, style]}>
@@ -145,6 +125,7 @@ function VideoBadge({ style }: { style?: StyleProp<ViewStyle> }) {
 function PinnedAdCard({ ad }: { ad: Ad }) {
   const router = useRouter();
   const mediaHeight = useMediaHeight();
+  const adCover = (ad.videoUrl && videoPoster(ad.videoUrl)) || cdnImage(ad.imageUrl, IMAGE_WIDTH.card);
   return (
     <View style={[styles.block, styles.padded]}>
       <Pressable
@@ -153,10 +134,10 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
         onPress={() => router.push(`/ad/${ad._id}` as any)}
         style={({ pressed }) => [styles.mediaCard, pressed && styles.cardPressed]}
       >
-        {ad.videoUrl ? (
-          <VideoPreview uri={ad.videoUrl} height={mediaHeight} />
-        ) : ad.imageUrl ? (
-          <Image source={{ uri: ad.imageUrl }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
+        {/* A still frame instead of autoplaying the video: the video file is 30–80 MB and
+            was downloaded on every home visit. The video plays on the ad page, on tap. */}
+        {adCover ? (
+          <Image source={{ uri: adCover }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
         ) : (
           <View style={[styles.media, styles.mediaEmpty, { height: mediaHeight }]}>
             <Ionicons name="megaphone-outline" size={40} color={colors.faint} />
@@ -243,7 +224,7 @@ function FeaturedCarousel({ articles }: { articles: Article[] }) {
               style={({ pressed }) => [styles.mediaCard, pressed && styles.cardPressed]}
             >
               {item.imageUrl ? (
-                <Image source={{ uri: item.imageUrl }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
+                <Image source={{ uri: cdnImage(item.imageUrl, IMAGE_WIDTH.card) }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
               ) : (
                 <View style={[styles.media, styles.mediaEmpty, { height: mediaHeight }]}>
                   <Ionicons name="newspaper-outline" size={40} color={colors.faint} />

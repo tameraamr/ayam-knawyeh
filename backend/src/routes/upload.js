@@ -13,7 +13,11 @@ const imageStorage = new CloudinaryStorage({
   cloudinary: cloudinary,
   params: {
     folder: 'ayam_knawyeh_images',
-    allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif']
+    allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'],
+    // Store a lighter original: phone photos are often 3–8 MB. Max 1600px on the
+    // longest side (never upscaled) and automatic quality — plenty for any phone
+    // screen, and it cuts storage and delivery on the Cloudinary free plan.
+    transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto' }],
   },
 });
 
