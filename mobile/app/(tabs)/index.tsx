@@ -25,6 +25,7 @@ import { ArticleRow } from '@/components/ArticleRow';
 import { CategoryChip } from '@/components/CategoryChip';
 import { Footer } from '@/components/Footer';
 import { cdnImage, IMAGE_WIDTH, videoPoster, videoPreview } from '@/lib/media';
+import { cachedVideoUri } from '@/lib/videoCache';
 
 
 const IS_WEB = Platform.OS === 'web';
@@ -131,7 +132,9 @@ function VideoBadge({ style }: { style?: StyleProp<ViewStyle> }) {
 function AdAutoplayVideo({ uri, poster, height, onEnd }: {
   uri: string; poster?: string; height: number; onEnd: () => void;
 }) {
-  const player = useVideoPlayer(uri, (p) => {
+  // Chosen once per mount, so the source never switches mid-play when the copy finishes
+  const [source] = useState(() => cachedVideoUri(uri));
+  const player = useVideoPlayer(source, (p) => {
     p.loop = false;
     p.muted = true;
     p.play();
