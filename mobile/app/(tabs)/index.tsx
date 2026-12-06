@@ -24,7 +24,7 @@ import { setThemePreference } from '@/lib/themePreference';
 import { ArticleRow } from '@/components/ArticleRow';
 import { CategoryChip } from '@/components/CategoryChip';
 import { Footer } from '@/components/Footer';
-import { cdnImage, IMAGE_WIDTH, videoPoster } from '@/lib/media';
+import { cdnImage, IMAGE_WIDTH, videoPoster, videoPreview } from '@/lib/media';
 
 
 const IS_WEB = Platform.OS === 'web';
@@ -124,7 +124,8 @@ function VideoBadge({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 // ─── ① Pinned ad: always first on the page ────────────────────────────────────
-// The ad video plays once by itself, muted, then stops (no loop). The still frame is
+// The ad's 30 s preview (made by the backend, ~2 MB instead of the full 40–75 MB video)
+// plays once by itself, muted, then stops (no loop). The still frame is
 // shown until the video is ready, and again with the ▶ when it ends. Decided with the
 // owner: the bandwidth is free on Cloudflare R2 (Cloudinary charged per GB).
 function AdAutoplayVideo({ uri, poster, height, onEnd }: {
@@ -137,6 +138,8 @@ function AdAutoplayVideo({ uri, poster, height, onEnd }: {
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   useEventListener(player, 'playToEnd', onEnd);
+  // No preview (older videos) or a network problem: show the poster with ▶ instead
+  useEffect(() => { if (status === 'error') onEnd(); }, [status]);
   return (
     <View style={{ height }}>
       {poster ? <Image source={{ uri: poster }} style={[styles.media, { height }]} resizeMode="cover" /> : null}
@@ -152,7 +155,9 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
   const mediaHeight = useMediaHeight();
   const [videoEnded, setVideoEnded] = useState(false);
   const adCover = (ad.videoUrl && videoPoster(ad.videoUrl)) || cdnImage(ad.imageUrl, IMAGE_WIDTH.card);
-  const playsHere = !!ad.videoUrl && !IS_WEB && !videoEnded;
+  // Home plays only the light 30 s preview; the full video is on the ad page
+  const preview = videoPreview(ad.videoUrl);
+  const playsHere = !!preview && !IS_WEB && !videoEnded;
   return (
     <View style={[styles.block, styles.padded]}>
       <Pressable
@@ -163,7 +168,7 @@ function PinnedAdCard({ ad }: { ad: Ad }) {
         style={({ pressed }) => [styles.mediaCard, pressed && styles.cardPressed]}
       >
         {playsHere ? (
-          <AdAutoplayVideo uri={ad.videoUrl!} poster={adCover} height={mediaHeight} onEnd={() => setVideoEnded(true)} />
+          <AdAutoplayVideo uri={preview!} poster={adCover} height={mediaHeight} onEnd={() => setVideoEnded(true)} />
         ) : adCover ? (
           <Image source={{ uri: adCover }} style={[styles.media, { height: mediaHeight }]} resizeMode="cover" />
         ) : (

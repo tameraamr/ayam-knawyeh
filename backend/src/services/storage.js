@@ -7,16 +7,20 @@
 //   images/<id>_w1080.webp large  (carousel, cover, article body)
 //   images/<id>_w320.webp  thumbnail (list rows)
 //   videos/<id>.<ext>      the video as uploaded
-//   videos/<id>_poster.webp still frame shown instead of autoplaying the video
+//   videos/<id>_poster.webp still frame shown until the preview plays
+//   videos/<id>_preview.mp4 first 30 s, no audio, small: autoplays on the home page
 // The app derives the variant URLs from the original (mobile/lib/media.ts).
 //
 // Env: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET,
 //      MEDIA_PUBLIC_URL (e.g. https://media.example.com, no trailing slash).
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { randomUUID } = require('crypto');
 const sharp = require('sharp');
 const { S3Client, PutObjectCommand, DeleteObjectsCommand } = require('@aws-sdk/client-s3');
 const { Upload } = require('@aws-sdk/lib-storage');
+const { createPreview } = require('./videoPreview');
 
 const IMAGE_VARIANTS = [
   { suffix: '_w1080', width: 1080, quality: 78 },
@@ -97,7 +101,24 @@ async function saveVideo(filePath, { ext = 'mp4', contentType = 'video/mp4', pos
   if (posterBuffer) {
     try { await savePoster(key, posterBuffer); } catch (e) { console.error('Poster failed for', key, e.message); }
   }
+  await saveVideoPreview(key, filePath);
   return publicUrl(key);
+}
+
+/** Creates and stores the 30 s home preview of a video. Never throws: without it the
+ * app shows the poster with ▶, so the upload must not fail because of the preview. */
+async function saveVideoPreview(videoKey, filePath) {
+  const out = path.join(os.tmpdir(), `preview-${randomUUID()}.mp4`);
+  try {
+    await createPreview(filePath, out);
+    await put(videoKey.replace(/\.[a-z0-9]+$/i, '_preview.mp4'), fs.readFileSync(out), 'video/mp4');
+    return true;
+  } catch (e) {
+    console.error('Video preview failed for', videoKey, e.message);
+    return false;
+  } finally {
+    fs.unlink(out, () => {});
+  }
 }
 
 /** Every key belonging to a stored file (the file plus its variants/poster). */
@@ -107,7 +128,7 @@ function keysFor(url) {
   const m = key.match(/^images\/([0-9a-f-]{36})\.jpg$/i);
   if (m) return [key, ...IMAGE_VARIANTS.map((v) => `images/${m[1]}${v.suffix}.webp`)];
   const v = key.match(/^videos\/([0-9a-f-]{36})\.[a-z0-9]+$/i);
-  if (v) return [key, `videos/${v[1]}_poster.webp`];
+  if (v) return [key, `videos/${v[1]}_poster.webp`, `videos/${v[1]}_preview.mp4`];
   return [];
 }
 
@@ -122,6 +143,6 @@ async function deleteByUrl(url) {
 }
 
 module.exports = {
-  isConfigured, isR2Url, saveImage, saveVideo, savePoster, deleteByUrl, keysFor,
+  isConfigured, isR2Url, saveImage, saveVideo, savePoster, saveVideoPreview, deleteByUrl, keysFor,
   _setClient: (c) => { client = c; },
 };

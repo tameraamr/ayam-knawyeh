@@ -73,19 +73,31 @@ function streamToBuffer(stream) {
     check('small image not upscaled', (await sharp(written.get(`images/${sid}_w1080.webp`).buf).metadata()).width === 200);
 
     // Video + poster
+    // A real 40-second test video (colour bars), so the 30 s preview can be checked
     const tmp = path.join(os.tmpdir(), `test-video-${Date.now()}.mp4`);
-    fs.writeFileSync(tmp, Buffer.alloc(1024 * 64, 7));
+    require('child_process').execFileSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc=duration=40:size=1280x720:rate=30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', tmp]);
+    const tmpSize = fs.statSync(tmp).size;
     const poster = await sharp({ create: { width: 1920, height: 1080, channels: 3, background: '#000' } }).jpeg().toBuffer();
     const vurl = await storage.saveVideo(tmp, { ext: 'mp4', contentType: 'video/mp4', posterBuffer: poster });
     fs.unlinkSync(tmp);
     const vid = vurl.match(/videos\/([0-9a-f-]{36})\.mp4$/)?.[1];
-    check('video stored', !!vid && written.get(`videos/${vid}.mp4`)?.buf.length === 1024 * 64);
+    check('video stored unchanged', !!vid && written.get(`videos/${vid}.mp4`)?.buf.length === tmpSize);
+    const prev = written.get(`videos/${vid}_preview.mp4`);
+    check('30 s preview stored', !!prev && prev.type === 'video/mp4');
+    const prevFile = path.join(os.tmpdir(), `prev-${Date.now()}.mp4`);
+    fs.writeFileSync(prevFile, prev.buf);
+    const info = require('child_process').spawnSync(require('ffmpeg-static'), ['-hide_banner', '-i', prevFile]).stderr.toString();
+    fs.unlinkSync(prevFile);
+    const dur = info.match(/Duration: (\d+):(\d+):([\d.]+)/);
+    const secs = dur ? (+dur[1]) * 3600 + (+dur[2]) * 60 + parseFloat(dur[3]) : -1;
+    check('preview is 30 s, no audio, max 960px', Math.abs(secs - 30) < 0.5 && !/Audio:/.test(info) && /960x540/.test(info), `${secs}s`);
     const p = written.get(`videos/${vid}_poster.webp`);
     check('poster stored as 1080px webp', !!p && (await sharp(p.buf).metadata()).width === 1080);
 
     // Keys and deletion
     check('keysFor image = original + 2 variants', storage.keysFor(url).length === 3);
-    check('keysFor video = video + poster', storage.keysFor(vurl).length === 2);
+    check('keysFor video = video + poster + preview', storage.keysFor(vurl).length === 3);
     check('foreign URLs are never ours', !storage.isR2Url('https://res.cloudinary.com/x/a.jpg') && storage.keysFor('https://evil.com/images/x.jpg').length === 0);
     await storage.deleteByUrl(url);
     check('delete removes all 3 image files', [`images/${id}.jpg`, `images/${id}_w1080.webp`, `images/${id}_w320.webp`].every((k) => deleted.includes(k)));

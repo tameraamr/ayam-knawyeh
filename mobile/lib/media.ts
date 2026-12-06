@@ -43,6 +43,12 @@ export function videoPoster(url: string | undefined | null, width: number = IMAG
     .replace(/\.[a-zA-Z0-9]+$/, '.jpg');
 }
 
+/** Light 30 s preview (no audio, ~1–4 MB) the backend makes for R2 videos, used on the
+ * home page instead of the full video. Undefined for non-R2 videos (no preview exists). */
+export function videoPreview(url: string | undefined | null): string | undefined {
+  return url && R2_VIDEO.test(url) ? url.replace(R2_VIDEO, '$1_preview.mp4') : undefined;
+}
+
 /** Rewrites Cloudinary and R2 <img> sources inside article HTML to the card width. */
 export function optimizeHtmlImages(html: string): string {
   return html
